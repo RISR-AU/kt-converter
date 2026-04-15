@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>KT → OAI Converter</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 0 20px;
+  }
+  textarea {
+    width: 100%;
+    height: 400px;
+    margin-top: 20px;
+    font-family: monospace;
+  }
+  #dropzone {
+    border: 2px dashed #888;
+    padding: 30px;
+    text-align: center;
+    cursor: pointer;
+    margin-top: 20px;
+  }
+</style>
+</head>
+<body>
+
+<h2>Convert your question.kt file to OAI compatible version</h2>
+<p>Select or drag-and-drop your file below. Then copy the output.</p>
+
+<input type="file" id="fileInput" accept=".kt" />
+<div id="dropzone">Or drop your .kt file here</div>
+
+<textarea id="output" placeholder="Output will appear here..."></textarea>
+
+<script>
+function re_format(original) {
+    const lines = original.split("\n");
+    let first_half = "";
+    let output = "";
+
+    for (let i = 14; i < lines.length - 2; i++) {
+        let line = lines[i];
+
+        if (first_half !== "") {
+            line = first_half + " " + line.trimStart();
+            output += line + "\n";
+            first_half = "";
+            continue;
+        }
+
+        if (/text\s*=\s*/.test(line)) {
+            if (!/text\s*=\s*"([^"]*)"/.test(line)) {
+                first_half = line.trimEnd();
+                continue;
+            }
+        }
+
+        if (line.trim() !== "") {
+            output += line + "\n";
+        }
+    }
+
+    return output;
+}
+
+function convert(temporary) {
+    let output = 'package furhatos.app.dialogueoai.questions\n\nval dialogueUnits = mutableListOf(';
+    const content_list = temporary.split(")\n  ,");
+
+    let counter_1 = 0;
+
+    for (const question of content_list) {
+        const line_list = question.split("\n");
+
+        if (counter_1 > 0) output += ',';
+        counter_1++;
+
+        const text_match = line_list[1]?.match(/text\s*=\s*"([^"]*)"/);
+        const text_value = text_match ? text_match[1] : "";
+
+        output += `\n\tQuestion(\n\t\ttext = "${text_value}"`;
+
+        const name_match = line_list[1]?.match(/name\s*=\s*"([^"]*)"/);
+        const name_value = name_match ? name_match[1] : "";
+
+        output += `,\n\t\tname = "${name_value}"`;
+        output += `,\n\t\tanswers = listOf(`;
+
+        if (line_list.length > 4) {
+            const answer_list = line_list.slice(3, -2);
+            let counter_2 = 0;
+
+            for (const answer_line of answer_list) {
+                const answer_match = answer_line.match(/Answer\("([^"]*)"/);
+                const target_match = answer_line.match(/\), "([^"]*)"/);
+
+                if (!answer_match || !target_match) continue;
+
+                if (counter_2 > 0) output += ',';
+                counter_2++;
+
+                const answer_value = answer_match[1];
+                const target_value = target_match[1];
+
+                output += `\n\t\t\tAnswer(text = "${answer_value}", target = "${target_value}")`;
+            }
+        }
+
+        let gesture_match = line_list[line_list.length - 2]?.match(/gesture\s*=\s*"([^"]*)"/);
+        if (!gesture_match) {
+            gesture_match = line_list[line_list.length - 3]?.match(/gesture\s*=\s*"([^"]*)"/);
+        }
+
+        const gesture_value = gesture_match ? gesture_match[1] : "";
+
+        output += `\n\t\t), gesture = "${gesture_value}"\n\t)`;
+    }
+
+    output += `\n)`;
+    return output;
+}
+
+function processFile(file) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const content = e.target.result;
+        const temp = re_format(content);
+        const final = convert(temp);
+        document.getElementById("output").value = final;
+    };
+    reader.readAsText(file);
+}
+
+// File input
+document.getElementById("fileInput").addEventListener("change", function(e) {
+    if (e.target.files.length > 0) {
+        processFile(e.target.files[0]);
+    }
+});
+
+// Drag & drop
+const dropzone = document.getElementById("dropzone");
+
+dropzone.addEventListener("dragover", e => {
+    e.preventDefault();
+    dropzone.style.background = "#eee";
+});
+
+dropzone.addEventListener("dragleave", () => {
+    dropzone.style.background = "";
+});
+
+dropzone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropzone.style.background = "";
+
+    const file = e.dataTransfer.files[0];
+    if (file) processFile(file);
+});
+</script>
+
+</body>
+</html>
